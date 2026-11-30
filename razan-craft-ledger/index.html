@@ -25,6 +25,7 @@
       <button data-act="view" data-v="sets" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8-7.5 9.5-4.3-1.5-7.5-4.9-7.5-9.5V6z"/><path d="M12 7.5v9M8.5 11h7"/></svg><span class="lg">จัดเซ็ต</span><span class="sm">เซ็ต</span></button>
     </nav>
     <div class="meta">
+      <div class="srv" id="srv" role="group" aria-label="เลือกเซิร์ฟเวอร์" title="สูตรและข้อมูลที่บันทึกไว้แยกตามเซิร์ฟ"></div>
       <span class="progress" title="จำนวนไอเทมที่ใส่ราคาแล้ว"><span class="bar"><i id="pbar"></i></span><span class="num" id="ptxt"></span></span>
       <span class="sync" id="sync" title="ข้อมูลทั้งหมดเก็บในเบราว์เซอร์นี้ สำรองได้ที่สมุดราคา → ส่งออกแพ็ก .zip">บันทึกในเบราว์เซอร์นี้</span>
       <button class="themebtn" id="themebtn" data-act="theme" type="button"></button>
@@ -36,6 +37,7 @@
 <div id="modal-root"></div>
 <script src="assets/vendor/jszip.min.js"></script>
 <script src="data/recipes.js"></script>
+<script src="data/servers.js"></script>
 <script src="data/equipment.js"></script>
 <script src="assets/help.js"></script>
 <script src="data/pedo.js"></script>

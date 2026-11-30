@@ -5,6 +5,12 @@ function setTheme(t){try{localStorage.setItem("razan-theme",t)}catch(e){}
   if(t==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",t);
   const b=document.getElementById("themebtn");if(b){b.textContent=THEME_TH[t];b.title="กดเพื่อสลับธีม (มืด → สว่าง → ตามเครื่อง)"}}
 setTheme(curTheme());
+/* server switch: talesoftail / tailtopia. Switching reloads so recipes and saved data load for that server */
+const serverName=()=>(window.RAZAN_SERVERS||[]).find(s=>s.id===(window.RAZAN_SERVER||"tot"))?.name||"talesoftail";
+function serverSwitch(){const el=document.getElementById("srv");if(!el)return;const cur=window.RAZAN_SERVER||"tot";
+  el.innerHTML=(window.RAZAN_SERVERS||[]).map(s=>`<button type="button" data-srv="${s.id}" aria-pressed="${s.id===cur}">${s.name}</button>`).join("")}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-srv]");if(!b||b.getAttribute("aria-pressed")==="true")return;try{localStorage.setItem("razan-server",b.dataset.srv)}catch(_){}location.reload()});
+serverSwitch();
 const RAW=window.RAZAN_RECIPES||[];
 const TAB_ORDER=["Wolf","Bison","Panda","Sheep","Bat","Rabbit","Cat","Penguin","Mole","Chameleon","Whale","Monkey","Material","Trinket","Special"];
 const TAB_TH={Wolf:"Wolf · ดาบ",Bison:"Bison · ขวาน/ค้อน",Panda:"Panda · สนับมือ",Sheep:"Sheep · หนังสือ",Bat:"Bat · คทา",Rabbit:"Rabbit · ปืน",Cat:"Cat · มีด",Penguin:"Penguin · ไม้เท้า",Mole:"Mole · ปืนใหญ่",Chameleon:"Chameleon · ธนู",Whale:"Whale · หอก",Monkey:"Monkey · ไมค์",Material:"Material",Trinket:"Trinket",Special:"Special"};
@@ -31,10 +37,11 @@ const badge=(it,sm)=>imgSrc(it.k)&&!BAD.has(imgSrc(it.k))?`<span class="badge im
 const uplBtn=(k,label)=>ASSETS?`<label class="upl">${label}<input type="file" accept="image/*" data-img="${esc(k)}" aria-label="${label}"></label>`:"";
 
 /* ---------- state ---------- */
-const LS="razan-ledger-v1";
-let S={prices:{},cur:{},mode:{},queue:[],have:new Set(),buy:new Set(),guar:true,rate:null,stock:{},sets:[]};
-function load(obj){if(!obj)return;S.prices=Object.fromEntries(obj.prices||[]);S.mode=Object.fromEntries(obj.mode||[]);S.queue=(obj.queue||[]).filter(q=>RECIPES[q[0]]).map(([id,n])=>({id,n}));S.have=new Set(obj.have||[]);S.buy=new Set(obj.buy||[]);S.cur=Object.fromEntries(obj.cur||[]);S.guar=obj.guar===undefined?true:!!obj.guar;S.rate=+obj.rate>0?+obj.rate:null;S.stock=Object.fromEntries((obj.stock||[]).filter(([k,v])=>v>0));S.sets=Array.isArray(obj.sets)?obj.sets.map(cleanSet).filter(Boolean):[]}
-const dump=()=>({v:1,prices:Object.entries(S.prices),mode:Object.entries(S.mode),queue:S.queue.map(q=>[q.id,q.n]),have:[...S.have],buy:[...S.buy],cur:Object.entries(S.cur),guar:S.guar,rate:S.rate,stock:Object.entries(S.stock),sets:S.sets,at:Date.now()});
+const SERVER=window.RAZAN_SERVER||"tot",SERVERS=window.RAZAN_SERVERS||[{id:"tot",name:"talesoftail"}];
+const LS="razan-ledger-v1"+(SERVER==="tot"?"":"@"+SERVER); // each server keeps its own prices, stock, lists and sets
+let S={prices:{},cur:{},mode:{},queue:[],have:new Set(),buy:new Set(),guar:true,rate:null,rateG:null,stock:{},sets:[]};
+function load(obj){if(!obj)return;S.prices=Object.fromEntries(obj.prices||[]);S.mode=Object.fromEntries(obj.mode||[]);S.queue=(obj.queue||[]).map(([id,n])=>{const r=typeof id==="string"?RECIPES.find(x=>norm(x.name)===norm(id)):RECIPES[id];return r?{id:r.id,n}:null}).filter(Boolean)/* saved by name; older saves by position */;S.have=new Set(obj.have||[]);S.buy=new Set(obj.buy||[]);S.cur=Object.fromEntries(obj.cur||[]);S.guar=obj.guar===undefined?true:!!obj.guar;S.rate=+obj.rate>0?+obj.rate:null;S.rateG=+obj.rateG>0?+obj.rateG:null;S.stock=Object.fromEntries((obj.stock||[]).filter(([k,v])=>v>0));S.sets=Array.isArray(obj.sets)?obj.sets.map(cleanSet).filter(Boolean):[]}
+const dump=()=>({v:1,prices:Object.entries(S.prices),mode:Object.entries(S.mode),queue:S.queue.map(q=>[RECIPES[q.id].name,q.n]),have:[...S.have],buy:[...S.buy],cur:Object.entries(S.cur),guar:S.guar,rate:S.rate,rateG:S.rateG,stock:Object.entries(S.stock),sets:S.sets,at:Date.now()});
 try{const s=localStorage.getItem(LS);if(s)load(JSON.parse(s))}catch(e){}
 let dbDoc=null,saveT=null;
 function save(){try{localStorage.setItem(LS,JSON.stringify(dump()))}catch(e){}clearTimeout(saveT);saveT=setTimeout(async()=>{const d=dump();
@@ -51,29 +58,35 @@ const IDB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=index
     for(const [n,pth] of Object.entries(m)){const k=fileKey(n);if(knownKey(k)&&typeof pth==="string")REPO_IMG[k]=enc(pth)}}catch(e){}}
   render()})();
 
-/* ---------- money: Jil (in-game) and ฿ (real money) are always kept apart ---------- */
+/* ---------- money: Jil and Gil (in-game) and ฿ (real money) are always kept apart ---------- */
 const GUAR_FEE=120; // hidden Jil cost of every crafted piece when the guarantee is used
-const M0=()=>({j:0,b:0});
-const madd=(a,m,f=1)=>({j:a.j+m.j*f,b:a.b+m.b*f});
-const mul=(m,f)=>({j:m.j*f,b:m.b*f});
-const mnz=m=>!!(m.j||m.b);
-const curOf=k=>S.cur[k]==="b"?"b":"j";
+const CUR=["j","g","b"],CUR_UNIT={j:"Jil",g:"Gil",b:"฿"},CUR_TH={j:"Jil",g:"Gil",b:"บาท"};
+const M0=()=>({j:0,g:0,b:0});
+const madd=(a,m,f=1)=>({j:a.j+(m.j||0)*f,g:(a.g||0)+(m.g||0)*f,b:a.b+(m.b||0)*f});
+const mul=(m,f)=>({j:m.j*f,g:(m.g||0)*f,b:m.b*f});
+const mnz=m=>!!(m.j||m.g||m.b);
+const curOf=k=>S.cur[k]==="b"?"b":S.cur[k]==="g"?"g":"j";
 const priceOf=k=>{const p=S.prices[k];return p!=null&&p!==""?+p:null};
-const pmoney=k=>{const p=priceOf(k);return p==null?null:curOf(k)==="b"?{j:0,b:p}:{j:p,b:0}};
-const rate=()=>S.rate>0?S.rate:null; // Jil per 1 ฿, optional
-const feeOf=steps=>({j:S.guar?GUAR_FEE*steps:0,b:0});
+const pmoney=k=>{const p=priceOf(k);if(p==null)return null;const m=M0();m[curOf(k)]=p;return m};
+const rate=()=>S.rate>0?S.rate:null;   // Jil per 1 ฿, optional
+const rateG=()=>S.rateG>0?S.rateG:null; // Gil per 1 Jil, optional
+const feeOf=steps=>({j:S.guar?GUAR_FEE*steps:0,g:0,b:0});
+const curs=m=>CUR.filter(c=>m&&m[c]);
+// everything in Jil, or null when a needed rate is missing
+function toJ(m){let v=m.j;if(m.b){const r=rate();if(!r)return null;v+=m.b*r}if(m.g){const r=rateG();if(!r)return null;v+=m.g/r}return v}
+const oneCur=(a,b)=>{const u=new Set([...curs(a),...curs(b)]);return u.size<=1?([...u][0]||"j"):null};
 // <0 when a is cheaper, >0 when b is cheaper, null when they can't be compared (mixed currencies and no rate)
-function mcmp(a,b){if(!a.b&&!b.b)return a.j-b.j;if(!a.j&&!b.j)return a.b-b.b;const r=rate();return r?(a.j+a.b*r)-(b.j+b.b*r):null}
-function mgap(a,b){if(!a.b&&!b.b)return fmt(Math.abs(a.j-b.j))+" Jil";if(!a.j&&!b.j)return fmt(Math.abs(a.b-b.b))+" ฿";const r=rate();return r?"≈ "+fmt(Math.abs((a.j+a.b*r)-(b.j+b.b*r)))+" Jil":""}
-const mval=m=>{const r=rate();return r?m.j+m.b*r:m.j+m.b*1e9};
-function fmtM(m){if(!m||!mnz(m))return "0 Jil";const p=[];if(m.j)p.push(fmt(m.j)+" Jil");if(m.b)p.push(fmt(m.b)+" ฿");return p.join(" + ")}
-function bigM(m){const p=[];if(m.j||!m.b)p.push(`<span>${fmt(m.j)} <span class="unit">Jil</span></span>`);if(m.b)p.push(`<span>${fmt(m.b)} <span class="unit">฿</span></span>`);return p.join('<span class="plus">+</span>')}
-function shareOf(sub,total){const r=rate();if(r){const t=total.j+total.b*r;return t?(sub.j+sub.b*r)/t:0}if(sub.b)return total.b?sub.b/total.b:0;return total.j?sub.j/total.j:0}
+function mcmp(a,b){const c=oneCur(a,b);if(c)return a[c]-b[c];const x=toJ(a),y=toJ(b);return x==null||y==null?null:x-y}
+function mgap(a,b){const c=oneCur(a,b);if(c)return fmt(Math.abs(a[c]-b[c]))+" "+CUR_UNIT[c];const x=toJ(a),y=toJ(b);return x==null||y==null?"":"≈ "+fmt(Math.abs(x-y))+" Jil"}
+const mval=m=>{const v=toJ(m);return v!=null?v:m.j+(m.g||0)/1e3+m.b*1e9};
+function fmtM(m){if(!m||!mnz(m))return "0 Jil";return curs(m).map(c=>fmt(m[c])+" "+CUR_UNIT[c]).join(" + ")}
+function bigM(m){const cs=curs(m);if(!cs.length)cs.push("j");return cs.map(c=>`<span>${fmt(m[c])} <span class="unit">${CUR_UNIT[c]}</span></span>`).join('<span class="plus">+</span>')}
+function shareOf(sub,total){const t=toJ(total),x=toJ(sub);if(t!=null&&x!=null)return t?x/t:0;const c=curs(sub)[0];return c&&total[c]?sub[c]/total[c]:0}
 function rawList(acc){return Object.entries(acc).map(([k,q])=>{const pm=pmoney(k);return{k,q,has:!!pm,sub:pm?mul(pm,q):M0()}}).sort((a,b)=>mval(b.sub)-mval(a.sub)||a.k.localeCompare(b.k))}
 const sumM=list=>list.reduce((s,x)=>madd(s,x.sub),M0());
 const stepsOf=crafts=>Object.values(crafts).reduce((s,x)=>s+x,0);
 // price input with a Jil / ฿ switch beside it
-function pbox(k,f,ph,extra=""){const p=priceOf(k),c=curOf(k);return `<span class="pbox"><input class="pin ${extra}" data-price="${esc(k)}" data-f="${esc(f)}" inputmode="decimal" placeholder="${esc(ph)}" value="${p??""}" aria-label="ราคา ${esc(ITEMS.get(k)?.name||k)}"><button type="button" class="cur ${c}" data-act="cur" data-k="${esc(k)}" title="สลับสกุลเงิน Jil / บาท" aria-label="สกุลเงิน: ${c==="b"?"บาท":"Jil"} กดเพื่อสลับ">${c==="b"?"฿":"Jil"}</button></span>`}
+function pbox(k,f,ph,extra=""){const p=priceOf(k),c=curOf(k);return `<span class="pbox"><input class="pin ${extra}" data-price="${esc(k)}" data-f="${esc(f)}" inputmode="decimal" placeholder="${esc(ph)}" value="${p??""}" aria-label="ราคา ${esc(ITEMS.get(k)?.name||k)}"><button type="button" class="cur ${c}" data-act="cur" data-k="${esc(k)}" title="สลับสกุลเงิน Jil / Gil / บาท" aria-label="สกุลเงิน: ${CUR_TH[c]} กดเพื่อสลับ">${CUR_UNIT[c]}</button></span>`}
 const guarBox=()=>`<span class="guarw"><label class="chk guar"><input type="checkbox" data-guar ${S.guar?"checked":""}> ใช้การันตี <span class="ghint">+${GUAR_FEE} Jil/ชิ้นที่คราฟ</span></label>${hi("guar")}</span>`;
 const feeRow=(steps,fee)=>S.guar&&steps?`<div class="tr feerow"><span class="nmcell">ค่าการันตี <span class="ghint">${GUAR_FEE} Jil × ทุกชิ้นที่คราฟ</span></span><span class="r num">×${steps.toLocaleString()}</span><span class="r num">${GUAR_FEE} Jil</span><span class="sum">${fmt(fee.j)} Jil</span><span></span></div>`:"";
 
@@ -126,7 +139,7 @@ function render(){memo=new Map();
   const keep=sameView?["rail","list","detail","page"].map(c=>{const el=document.querySelector("#main ."+c);return el?[c,el.scrollTop,el.scrollLeft]:null}).filter(Boolean):[];
   const tblX=sameView?[...document.querySelectorAll("#main .tbl")].map(t=>t.scrollLeft):[];const focus=document.activeElement?.dataset?.f;const caret=document.activeElement?.selectionStart;
   document.querySelectorAll("#views button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===U.view));
-  const main=document.getElementById("main");main.className=U.view==="recipes"?"v-recipes":U.view==="uses"?"v-uses":"v-other";
+  const main=document.getElementById("main");main.className=U.view==="recipes"||U.view==="pedo"?"v-recipes":U.view==="uses"?"v-uses":"v-other";
   main.innerHTML=U.view==="recipes"?viewRecipes():U.view==="uses"?viewUses():U.view==="prices"?viewPrices():U.view==="sets"?viewSets():U.view==="pedo"?viewPedo():viewQueue();
   for(const [c,t,l] of keep){const el=main.querySelector("."+c);if(el){el.scrollTop=t;el.scrollLeft=l}}
   main.querySelectorAll(".tbl").forEach((t,i)=>{if(tblX[i])t.scrollLeft=tblX[i]});
@@ -269,9 +282,9 @@ function viewPrices(){
     return !q||it.k.includes(q)});
   const f=[["all","ทั้งหมด"],["missing","ยังไม่มีราคา"],["priced","มีราคาแล้ว"],["base","วัตถุดิบพื้นฐาน"],["craft","คราฟได้"],["noimg","ยังไม่มีรูป"],["stock","มีในคลัง"]];
   return `<section class="page"><div class="pwrap pb">
-   <div class="intro"><div><h2>สมุดราคา ${hi("@prices")}</h2><p>ใส่ราคาต่อชิ้นครั้งเดียว ทุกสูตรคำนวณตามทันที ปุ่มข้างช่องราคาสลับระหว่าง <b>Jil</b> กับ <b>฿</b> ${hi("price")}</p><p class="ghint">${ASSETS?"มีรูปแล้ว "+[...ITEMS.keys()].filter(imgSrc).length+" จาก "+ITEMS.size+" ไอเทม · ใส่รูปเองได้ "+hi("img"):""}</p></div>
+   <div class="intro"><div><h2>สมุดราคา ${hi("@prices")}</h2><p>ใส่ราคาต่อชิ้นครั้งเดียว ทุกสูตรคำนวณตามทันที ปุ่มข้างช่องราคาสลับระหว่าง <b>Jil</b>, <b>Gil</b> และ <b>฿</b> ${hi("price")}</p><p class="ghint">${ASSETS?"มีรูปแล้ว "+[...ITEMS.keys()].filter(imgSrc).length+" จาก "+ITEMS.size+" ไอเทม · ใส่รูปเองได้ "+hi("img"):""}</p></div>
     <div class="ptools">${hi("pack")}${ASSETS?`<label class="btn upl" style="border-style:solid;font-size:14px;padding:8px 14px">อัปโหลดรูปหลายไฟล์<input type="file" id="bulkimg" accept="image/*" multiple></label>`:""}<button class="btn" data-act="zipout">ส่งออกแพ็ก .zip</button><label class="btn upl" style="border-style:solid;font-size:14px;padding:8px 14px">นำเข้าแพ็ก .zip<input type="file" id="packin" accept=".zip,.json,application/zip,application/json"></label><label class="btn upl" style="border-style:solid;font-size:14px;padding:8px 14px">นำเข้าจากโฟลเดอร์<input type="file" id="dirin" webkitdirectory multiple></label><button class="btn ghost" data-act="export">คัดลอกราคา (ข้อความ)</button><button class="btn ghost" data-act="import">วางราคา</button></div></div>
-   <div class="settings"><label class="chk">อัตราแลกเปลี่ยน 1 ฿ = <input class="pin rate" id="rate" data-f="rate" inputmode="decimal" placeholder="ไม่ระบุ" value="${S.rate||""}"> Jil</label>${hi("rate")}<span class="ghint">ไม่บังคับ ใช้เทียบราคาข้ามสกุลและคิดกำไรเท่านั้น ยอดรวมยังแยก Jil กับ ฿ เหมือนเดิม</span>${guarBox()}</div>
+   <div class="settings"><span class="rates"><label class="chk">1 ฿ = <input class="pin rate" id="rate" data-f="rate" inputmode="decimal" placeholder="ไม่ระบุ" value="${S.rate||""}"> Jil</label><label class="chk">1 Jil = <input class="pin rate" id="rateg" data-f="rateg" inputmode="decimal" placeholder="ไม่ระบุ" value="${S.rateG||""}"> Gil</label>${hi("rate")}</span><span class="ghint">อัตราแลกเปลี่ยนไม่บังคับ ใช้เทียบราคาข้ามสกุลเท่านั้น ยอดรวมยังแยก Jil, Gil และ ฿</span>${guarBox()}</div>
    <div class="ptools"><input class="inp" id="pbq" data-f="pbq" type="search" placeholder="ค้นหาไอเทม…" value="${esc(U.pbQ)}"><div class="chips">${f.map(([v,l])=>`<button class="chip" data-act="pbf" data-t="${v}" aria-pressed="${U.pbFilter===v}">${l}</button>`).join("")}</div><span class="hint" style="color:var(--ink3);font-size:12px">${rows.length} รายการ</span></div>
    <div class="tbl"><div class="tr h"><span>ไอเทม</span><span>ประเภท</span><span class="r">ใช้ใน</span><span class="r">ต้นทุนคราฟ</span><span class="r">ราคา/ชิ้น</span><span>เทียบ</span><span class="r">มีแล้ว</span><span>รูป</span></div>
    ${rows.slice(0,400).map(it=>{const has=S.prices[it.k]!=null&&S.prices[it.k]!=="";let cc="",cmp="";
@@ -398,9 +411,9 @@ async function exportPack(){
   for(const k of new Set([...Object.keys(IMG),...Object.keys(REPO_IMG)])){try{let b=BLOBS[k];if(!b){const r=await fetch(REPO_IMG[k]);if(!r.ok)throw 0;b=await r.blob()}
     const fn="images/"+safeName(itemName(k))+"."+(EXT[b.type]||"png");zip.file(fn,b);imgs[itemName(k)]=fn}catch(e){fail++}}
   const nm=k=>ITEMS.get(k)?.name||k;
-  const ledger={app:"Razan Craft Ledger",version:1,exportedAt:new Date().toISOString(),
+  const ledger={app:"Razan Craft Ledger",version:1,server:SERVER,exportedAt:new Date().toISOString(),
     prices:Object.fromEntries(Object.entries(S.prices).map(([k,v])=>[nm(k),v])),
-    cur:Object.fromEntries(Object.entries(S.cur).map(([k,v])=>[nm(k),v])),guarantee:S.guar,rate:S.rate,
+    cur:Object.fromEntries(Object.entries(S.cur).map(([k,v])=>[nm(k),v])),guarantee:S.guar,rate:S.rate,rateG:S.rateG,
     stock:Object.fromEntries(Object.entries(S.stock).map(([k,v])=>[nm(k),v])),
     mode:Object.fromEntries(Object.entries(S.mode).map(([k,v])=>[nm(k),v])),
     queue:S.queue.map(q=>({recipe:RECIPES[q.id].name,qty:q.n})),sets:S.sets,images:imgs};
@@ -410,11 +423,12 @@ async function exportPack(){
   const fname="razan-ledger-"+d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+".zip";
   try{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast("ส่งออกแล้ว: ราคา "+Object.keys(S.prices).length+" รายการ รูป "+Object.keys(imgs).length+" รูป"+(fail?" (ดึงรูปไม่ได้ "+fail+")":""))}
   catch(e){toast("บันทึกไฟล์ไม่สำเร็จ")}}
-function applyLedger(L){let n=0;const key=x=>{const k=norm(x);return ITEMS.has(k)?k:null};
+function applyLedger(L){let n=0;const key=x=>{const k=norm(x);return knownKey(k)?k:null};
+  if(L.server&&L.server!==SERVER)setTimeout(()=>toast("แพ็กนี้มาจากเซิร์ฟ "+(SERVERS.find(s=>s.id===L.server)?.name||L.server)+" นำเข้าในเซิร์ฟ "+serverName()+" แล้ว"),1500);
   for(const [x,v] of Object.entries(L.prices||{})){const k=key(x);if(k&&v!==""&&!isNaN(+v)){S.prices[k]=+v;n++}}
   for(const [x,v] of Object.entries(L.mode||{})){const k=key(x);if(k&&(v==="buy"||v==="craft"))S.mode[k]=v}
-  for(const [x,v] of Object.entries(L.cur||{})){const k=key(x);if(k){if(v==="b")S.cur[k]="b";else delete S.cur[k]}}
-  if(typeof L.guarantee==="boolean")S.guar=L.guarantee;if(+L.rate>0)S.rate=+L.rate;
+  for(const [x,v] of Object.entries(L.cur||{})){const k=key(x);if(k){if(v==="b"||v==="g")S.cur[k]=v;else delete S.cur[k]}}
+  if(typeof L.guarantee==="boolean")S.guar=L.guarantee;if(+L.rate>0)S.rate=+L.rate;if(+L.rateG>0)S.rateG=+L.rateG;
   for(const [x,v] of Object.entries(L.stock||{})){const k=key(x);if(k&&+v>=0){if(+v)S.stock[k]=Math.floor(+v);else delete S.stock[k]}}
   if(Array.isArray(L.sets))for(const x of L.sets){const o=cleanSet(x);if(!o)continue;const i=S.sets.findIndex(s=>s.id===x.id);i>=0?S.sets[i]=o:S.sets.push(o)}
   if(Array.isArray(L.queue))for(const q of L.queue){const r=RECIPES.find(r=>norm(r.name)===norm(q.recipe||""));if(r&&q.qty>0){const ex=S.queue.find(e=>e.id===r.id);ex?ex.n=Math.max(ex.n,q.qty):S.queue.push({id:r.id,n:q.qty})}}
@@ -454,7 +468,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
   else if(a==="close"){U.showDetail=false;render()}
   else if(a==="item"){const it=ITEMS.get(b.dataset.k);if(it.recipe){U.sel=it.recipe.id;U.tab=it.recipe.tab;U.qty=1;U.open=new Set();render._scrolled=false;render();document.getElementById("detail")?.scrollTo(0,0)}else openUses(it.k)}
   else if(a==="uses")openUses(b.dataset.k);
-  else if(a==="cur"){const k=b.dataset.k;if(S.cur[k]==="b")delete S.cur[k];else S.cur[k]="b";save();render()}
+  else if(a==="cur"){const k=b.dataset.k,nx={j:"g",g:"b",b:"j"}[curOf(k)];if(nx==="j")delete S.cur[k];else S.cur[k]=nx;save();render()}
   else if(a==="invmode"){U.invMode=b.dataset.m;render()}
   else if(a==="slot"){const k=b.dataset.k;if(U.invMode==="count")stockModal(k);else if(U.invMode==="buy"){S.buy.has(k)?S.buy.delete(k):S.buy.add(k);save();render()}else openUses(k)}
   else if(a==="buymiss"){let n=0;for(const [k,q] of Object.entries(plan(queueEntries()).gather))if(q>0&&!S.buy.has(k)){S.buy.add(k);n++}save();render();toast(n?"เพิ่ม "+n+" ชนิดในรับซื้อ":"ของที่ขาดอยู่ในรับซื้อครบแล้ว")}
@@ -486,7 +500,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(
   else if(a==="export")modal("export");else if(a==="import")modal("import");
   else if(a==="mclose")document.getElementById("modal-root").innerHTML="";
   else if(a==="mcopy")copy(document.getElementById("mta").value,document.getElementById("mta"));
-  else if(a==="mapply"){try{const d=JSON.parse(document.getElementById("mta").value);const pr=Array.isArray(d.prices)?Object.fromEntries(d.prices):d.prices||d;let n=0;for(const [k,v] of Object.entries(pr)){const kk=norm(k);if(ITEMS.has(kk)&&v!==""&&!isNaN(+v)){S.prices[kk]=+v;n++}}for(const [k,v] of Object.entries(d.cur||{})){const kk=norm(k);if(ITEMS.has(kk)){if(v==="b")S.cur[kk]="b";else delete S.cur[kk]}}save();document.getElementById("modal-root").innerHTML="";render();toast("นำเข้า "+n+" ราคา")}catch(err){document.getElementById("merr").textContent="อ่านข้อมูลไม่ได้ ตรวจว่าเป็น JSON ที่ได้จากปุ่มส่งออก"}}
+  else if(a==="mapply"){try{const d=JSON.parse(document.getElementById("mta").value);const pr=Array.isArray(d.prices)?Object.fromEntries(d.prices):d.prices||d;let n=0;for(const [k,v] of Object.entries(pr)){const kk=norm(k);if(ITEMS.has(kk)&&v!==""&&!isNaN(+v)){S.prices[kk]=+v;n++}}for(const [k,v] of Object.entries(d.cur||{})){const kk=norm(k);if(ITEMS.has(kk)){if(v==="b"||v==="g")S.cur[kk]=v;else delete S.cur[kk]}}save();document.getElementById("modal-root").innerHTML="";render();toast("นำเข้า "+n+" ราคา")}catch(err){document.getElementById("merr").textContent="อ่านข้อมูลไม่ได้ ตรวจว่าเป็น JSON ที่ได้จากปุ่มส่งออก"}}
 });
 function modal(kind){const exp=kind==="export";const txt=exp?JSON.stringify({prices:Object.fromEntries(Object.entries(S.prices).map(([k,v])=>[ITEMS.get(k)?.name||k,v])),cur:Object.fromEntries(Object.entries(S.cur).map(([k,v])=>[ITEMS.get(k)?.name||k,v]))},null,1):"";
   document.getElementById("modal-root").innerHTML=`<div class="modal"><div class="box"><h3 style="margin:0;font-family:var(--f-disp)">${exp?"ส่งออกราคา":"นำเข้าราคา"}</h3><p style="margin:0;color:var(--ink2)">${exp?"คัดลอกข้อความนี้ไปเก็บไว้หรือส่งให้เพื่อนในกิลด์":"วางข้อความ JSON ที่ได้จากปุ่มส่งออก ราคาเดิมของไอเทมเดียวกันจะถูกแทนที่"}</p><textarea id="mta" ${exp?"readonly":""} placeholder='{"prices":{"Zinc Ore":120}}'>${esc(txt)}</textarea><div id="merr" style="color:var(--warn);font-size:12px"></div><div class="ptools" style="justify-content:flex-end"><button class="btn ghost" data-act="mclose">ปิด</button>${exp?'<button class="btn pri" data-act="mcopy">คัดลอก</button>':'<button class="btn pri" data-act="mapply">นำเข้า</button>'}</div></div></div>`}
@@ -495,6 +509,7 @@ document.addEventListener("input",e=>{const t=e.target;
   else if(t.dataset.stock!=null){setStock(t.dataset.stock,t.value.replace(/[, ]/g,""));render()}
   else if(t.dataset.guar!=null){S.guar=t.checked;save();render()}
   else if(t.id==="rate"){const v=+t.value.replace(/[, ]/g,"");S.rate=v>0?v:null;save();render()}
+  else if(t.id==="rateg"){const v=+t.value.replace(/[, ]/g,"");S.rateG=v>0?v:null;save();render()}
   else if(t.dataset.price!=null){const v=t.value.replace(/[, ]/g,"");if(v===""||isNaN(+v))delete S.prices[t.dataset.price];else S.prices[t.dataset.price]=+v;save();render()}
   else if(t.id==="q"){U.q=t.value;render()}
   else if(t.id==="pbq"){U.pbQ=t.value;render()}
