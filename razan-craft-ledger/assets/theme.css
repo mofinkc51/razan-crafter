@@ -167,3 +167,23 @@ header.top{border-bottom:0}
 @media (max-width:640px){.ptbl .tr{grid-template-columns:minmax(0,1fr) 46px 74px 52px;gap:6px;padding-inline:10px}.pstock{width:64px}.views button{font-size:10.5px}}
 @media (min-width:721px) and (max-width:1440px){.meta .progress{display:none}}
 @media (min-width:721px) and (max-width:1180px){.views button{padding:7px 10px 7px 9px;gap:5px;font-size:13.5px}}
+/* Pedo v2: collapsible sections, sticky tools */
+.pedobar{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0;margin:0 0 4px;border-bottom:1px solid var(--line2)}
+.pall{display:flex;gap:6px;margin-left:auto}
+.pedolist{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.psec{border:1px solid var(--line);border-radius:var(--r-lg);background:color-mix(in srgb,var(--panel) 55%,transparent)}
+.psec.open{background:none;border-color:var(--line2)}
+.pcat{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:13px 16px;cursor:pointer;border-radius:var(--r-lg);margin:0;font:inherit}
+.pcat:hover:not(:disabled){background:var(--raise)}
+.pcat:disabled{cursor:default}
+.pcat:focus-visible{outline:2px solid var(--forge);outline-offset:-2px}
+.pcat .chev{transform:rotate(-45deg);margin:0 2px}
+.psec.open .pcat .chev{transform:rotate(45deg);margin-bottom:4px}
+.pct{font:500 16px var(--f-disp)}
+.psub{font-size:12.5px;color:var(--ink3)}
+.pmeta{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--ink3)}
+.psec .pgrid{padding:2px 12px 14px}
+.pings{padding-left:12px}
+.parrow{font:500 11.5px var(--f-disp);color:var(--ink3);background:var(--line2);border-radius:6px;padding:1px 7px}
+@media (max-width:640px){.pall{margin-left:0;width:100%}.pall .btn{flex:1}.pcat{padding:12px}.psub{display:none}.psec .pgrid{padding:2px 8px 10px}}
+@media (max-width:640px){.pedobar{position:static;border-bottom:0;padding-bottom:0}.pn2{white-space:normal;line-height:1.3;font-size:13px}.pn2 .badge{display:none}}
