@@ -65,6 +65,7 @@ scripts/build-images.mjs สร้าง data/images.json
 
 - สูตรคราฟ: [tailstailssimulator.online/crafting](https://www.tailstailssimulator.online/crafting)
 - สูตร Material เพิ่มเติม: [12TailsOnline Wiki (TH) · Razan](https://12tailsonline.fandom.com/th/wiki/Razan#Material)
+- รายการแลกของ Pedo และรูปของที่ยังไม่มีในเว็บ (ลิงก์รูปจาก wiki ใน `data/image-urls.json`): [12Tails Online Wiki · Pedo](https://12tailsonline.fandom.com/th/wiki/Pedo)
 - สเตตัสอุปกรณ์ในแท็บ “จัดเซ็ต”: [Tales of Tails · Status Simulator](https://talesoftails.net) (ข้อมูล ณ 24 พ.ย. 2026 ใช้เฉพาะตัวเลขสเตตัส ไม่ได้นำรูปมาใช้)
 
 เว็บนี้เป็นเครื่องมือที่แฟนเกมทำขึ้น ไม่มีส่วนเกี่ยวข้องกับผู้พัฒนาหรือผู้ให้บริการเกม 12Tails Online

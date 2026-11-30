@@ -24,8 +24,8 @@ const fmt=n=>{if(n==null||isNaN(n))return "—";const r=Math.round(n*100)/100;re
 /* images: IMG = your uploads (IndexedDB, this browser) · REPO_IMG = files in the repo's images/ folder or data/image-urls.json */
 let IMG={},REPO_IMG={},BLOBS={},ASSETS=true;const BAD=new Set();
 const imgSrc=k=>IMG[k]||REPO_IMG[k]||null;
-const knownKey=k=>ITEMS.has(k)||EQ_KEYS.has(k); // recipe items + wearable equipment can both have pictures
-const itemName=k=>ITEMS.get(k)?.name||EQ_NAME.get(k)||k;
+const knownKey=k=>ITEMS.has(k)||EQ_KEYS.has(k)||PEDO_KEYS.has(k); // recipe items + wearable equipment can both have pictures
+const itemName=k=>ITEMS.get(k)?.name||EQ_NAME.get(k)||PEDO_NAME.get(k)||k;
 function imgFail(el){BAD.add(el.getAttribute("src"));const sp=el.parentElement;sp.className="badge m"+(sp.dataset.sm?" sm":"");sp.textContent=sp.dataset.i||"?"}
 const badge=(it,sm)=>imgSrc(it.k)&&!BAD.has(imgSrc(it.k))?`<span class="badge img${sm?" sm":""}" data-i="${esc(initials(it.name))}"${sm?' data-sm="1"':""} aria-hidden="true"><img src="${esc(imgSrc(it.k))}" alt="" loading="lazy" onerror="imgFail(this)"></span>`:`<span class="badge ${it.cat}${sm?" sm":""}" aria-hidden="true">${esc(initials(it.name))}</span>`;
 const uplBtn=(k,label)=>ASSETS?`<label class="upl">${label}<input type="file" accept="image/*" data-img="${esc(k)}" aria-label="${label}"></label>`:"";
@@ -127,7 +127,7 @@ function render(){memo=new Map();
   const tblX=sameView?[...document.querySelectorAll("#main .tbl")].map(t=>t.scrollLeft):[];const focus=document.activeElement?.dataset?.f;const caret=document.activeElement?.selectionStart;
   document.querySelectorAll("#views button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===U.view));
   const main=document.getElementById("main");main.className=U.view==="recipes"?"v-recipes":U.view==="uses"?"v-uses":"v-other";
-  main.innerHTML=U.view==="recipes"?viewRecipes():U.view==="uses"?viewUses():U.view==="prices"?viewPrices():U.view==="sets"?viewSets():viewQueue();
+  main.innerHTML=U.view==="recipes"?viewRecipes():U.view==="uses"?viewUses():U.view==="prices"?viewPrices():U.view==="sets"?viewSets():U.view==="pedo"?viewPedo():viewQueue();
   for(const [c,t,l] of keep){const el=main.querySelector("."+c);if(el){el.scrollTop=t;el.scrollLeft=l}}
   main.querySelectorAll(".tbl").forEach((t,i)=>{if(tblX[i])t.scrollLeft=tblX[i]});
   const total=ITEMS.size,priced=[...ITEMS.keys()].filter(k=>S.prices[k]!=null&&S.prices[k]!=="").length;
